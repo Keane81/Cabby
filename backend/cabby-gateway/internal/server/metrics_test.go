@@ -174,3 +174,112 @@ func TestCabberSinksCarryNoValueOfTheRequest(t *testing.T) {
 		}
 	}
 }
+
+// requestSeries reads one series of cabby_gateway_requests_total from the exposition.
+func requestSeries(t *testing.T, metrics *Metrics, operation, outcome string) int {
+	t.Helper()
+	prefix := "cabby_gateway_requests_total{operation=\"" + operation + "\",outcome=\"" + outcome + "\"} "
+	for _, line := range strings.Split(scrape(t, metrics), "\n") {
+		if value, found := strings.CutPrefix(line, prefix); found {
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				t.Fatalf("series %q has value %q", prefix, value)
+			}
+			return n
+		}
+	}
+	t.Fatalf("series %q is not exported", prefix)
+	return 0
+}
+
+// TestRequestCounterIsLitAtZeroForEveryOperation is FR-007 and FR-008: an operation is on the
+// dashboard with zeros before its first request.
+func TestRequestCounterIsLitAtZeroForEveryOperation(t *testing.T) {
+	metrics := NewMetrics()
+	if len(requestOperations) != 6 {
+		t.Fatalf("requestOperations = %v, want the 6 operations of the contract", requestOperations)
+	}
+	for _, operation := range requestOperations {
+		for _, outcome := range cabberOutcomes {
+			if got := requestSeries(t, metrics, operation, outcome); got != 0 {
+				t.Errorf("%s/%s = %d at start, want 0", operation, outcome, got)
+			}
+		}
+	}
+}
+
+// TestRequestCounterCountsEachRequestOnce is FR-003: one request to an operation adds one to one
+// series — the outcome of the answer the client read — and to no other.
+func TestRequestCounterCountsEachRequestOnce(t *testing.T) {
+	metrics := NewMetrics()
+	handler := NewRouter(func() bool { return true }, zerolog.Nop(), metrics, &stubOperations{}, nil)
+
+	for _, tc := range []struct {
+		method, path, body string
+		operation, outcome string
+	}{
+		{http.MethodGet, pathHealth, "", operationHealthCheck, outcomeSuccess},
+		{http.MethodGet, pathContract, "", operationGetContract, outcomeSuccess},
+		{http.MethodPost, pathCabbers, `{"name":`, operationRegister, outcomeRejected},
+		{http.MethodPost, pathCabberSession, `{"email":`, operationCreateSession, outcomeRejected},
+		{http.MethodDelete, pathCabberSession, "", operationDeleteSession, outcomeUnauthorized},
+		{http.MethodPost, pathCabberLocation, "", operationRecordLocation, outcomeUnauthorized},
+	} {
+		serveWith(handler, tc.method, tc.path, tc.body)
+		for _, operation := range requestOperations {
+			for _, outcome := range cabberOutcomes {
+				want := 0
+				if operation == tc.operation && outcome == tc.outcome {
+					want = 1
+				}
+				if got := requestSeries(t, metrics, operation, outcome); got != want {
+					t.Fatalf("after %s %s: %s/%s = %d, want %d", tc.method, tc.path, operation, outcome, got, want)
+				}
+			}
+		}
+		// Reset by rebuilding, so each case is read against zeros.
+		metrics = NewMetrics()
+		handler = NewRouter(func() bool { return true }, zerolog.Nop(), metrics, &stubOperations{}, nil)
+	}
+}
+
+// TestHealthFailureIsAnUnavailableRequest keeps the 503 of a not-ready health-check an error of
+// the operation.
+func TestHealthFailureIsAnUnavailableRequest(t *testing.T) {
+	metrics := NewMetrics()
+	handler := NewRouter(func() bool { return false }, zerolog.Nop(), metrics, nil, nil)
+
+	serveWith(handler, http.MethodGet, pathHealth, "")
+
+	if got := requestSeries(t, metrics, operationHealthCheck, outcomeUnavailable); got != 1 {
+		t.Fatalf("health_check/unavailable = %d, want 1", got)
+	}
+}
+
+// TestRequestsNoOperationTookAreNotCounted is the edge case of the spec: a 404, a 405 and a HEAD of
+// a GET-only path belong to no operation and add to no series.
+func TestRequestsNoOperationTookAreNotCounted(t *testing.T) {
+	metrics := NewMetrics()
+	handler := NewRouter(func() bool { return true }, zerolog.Nop(), metrics, &stubOperations{}, nil)
+
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/unknown"},
+		{http.MethodPost, pathHealth},
+		{http.MethodHead, pathHealth},
+		{http.MethodGet, pathCabbers},
+		{http.MethodPut, pathCabberSession},
+	} {
+		serveWith(handler, tc.method, tc.path, "")
+	}
+
+	for _, operation := range requestOperations {
+		for _, outcome := range cabberOutcomes {
+			if got := requestSeries(t, metrics, operation, outcome); got != 0 {
+				t.Errorf("%s/%s = %d, want 0", operation, outcome, got)
+			}
+		}
+	}
+	if strings.Count(scrape(t, metrics), "cabby_gateway_requests_total{") != len(requestOperations)*len(cabberOutcomes) {
+		t.Error("the request counter grew a series no operation owns")
+	}
+}

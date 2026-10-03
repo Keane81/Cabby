@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"net/http"
+	"regexp"
 	"testing"
 
 	"github.com/Keane81/Cabby/backend/cabby-gateway/api"
@@ -66,5 +67,40 @@ func TestOperationsLeaveThePublishedPathsAlone(t *testing.T) {
 	unknown := serveWith(handler, http.MethodPost, pathCabbers+"/password", `{"email":"a@b"}`)
 	if unknown.Code != http.StatusNotFound {
 		t.Errorf("POST /cabbers/password = %d, want 404", unknown.Code)
+	}
+}
+
+// operationOfContract names the operation of the request counter for every operationId of the
+// contract. A new operationId has no entry until the route is counted: the guard below fails first.
+var operationOfContract = map[string]string{
+	"getHealth":            operationHealthCheck,
+	"getContract":          operationGetContract,
+	"registerCabber":       operationRegister,
+	"createCabberSession":  operationCreateSession,
+	"deleteCabberSession":  operationDeleteSession,
+	"recordCabberLocation": operationRecordLocation,
+}
+
+// TestEveryContractOperationIsCounted ties the contract to the request counter of the dashboard
+// (FR-006, FR-012): an operationId without a counted operation, or a counted operation the contract
+// does not publish, fails the build, so a new endpoint cannot miss the dashboard.
+func TestEveryContractOperationIsCounted(t *testing.T) {
+	declared := regexp.MustCompile(`(?m)^\s+operationId: (\w+)\s*$`).FindAllStringSubmatch(string(api.OpenAPIDocument), -1)
+	counted := map[string]bool{}
+	for _, match := range declared {
+		operation, known := operationOfContract[match[1]]
+		if !known {
+			t.Errorf("operationId %q of the contract has no counted operation; register its route through Router.route and add it to requestOperations and operationOfContract", match[1])
+			continue
+		}
+		counted[operation] = true
+	}
+	for _, operation := range requestOperations {
+		if !counted[operation] {
+			t.Errorf("operation %q is counted but its operationId is not in the contract", operation)
+		}
+	}
+	if len(declared) != len(requestOperations) {
+		t.Errorf("the contract declares %d operations, the counter knows %d", len(declared), len(requestOperations))
 	}
 }
