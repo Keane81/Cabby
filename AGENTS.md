@@ -14,7 +14,9 @@
 2. **Bruno-коллекция.** Добавьте запрос в `backend/bruno/cabby-gateway/` (новый `<name>.bru` с `url: {{host}}/<path>` и уникальным `seq`), чтобы эндпоинт можно было проверить вручную во всех окружениях.
 3. **Smoke-сценарий.** Добавьте запрос в `backend/bruno/cabby-gateway/smoke/` (файл `NN-<name>.bru` с `assert` на статус и код ошибки, `seq` в порядке выполнения): положительный случай и значимые ошибки — 400, 401, 409 и т. п. Сценарий должен проходить и на пустой, и на заполненной базе, поэтому данные, которые должны быть уникальными (email), генерируйте в `script:pre-request`. Проверка — `make docker-up-clean && make smoke`.
 
-Эндпоинт считается готовым только когда код, контракт (обе копии + руководство), Bruno-коллекция и smoke-сценарий согласованы, `make smoke` на чистом стеке зелёный, а `make check` из корня репозитория (`test`, `test-race`, `vet` по всем модулям backend) зелёный.
+4. **Учёт запросов.** Зарегистрируйте маршрут в роутере gateway через `Router.route` с новым именем операции и добавьте это имя в `requestOperations` (`backend/cabby-gateway/internal/server/metrics.go`) и в таблицу `operationOfContract` (`router_test.go`). Тогда операция сама попадёт в дашборд `cabby-gateway requests` (`deploy/monitoring/grafana/dashboards/gateway-requests.json`) с показателями «всего», success, ошибки и RPS; сам дашборд править не нужно. Пропуск ловит тест `TestEveryContractOperationIsCounted`.
+
+Эндпоинт считается готовым только когда код, контракт (обе копии + руководство), Bruno-коллекция, smoke-сценарий и учёт запросов согласованы, `make smoke` на чистом стеке зелёный, а `make check` из корня репозитория (`test`, `test-race`, `vet` по всем модулям backend) зелёный.
 
 ## Новый backend-сервис
 
