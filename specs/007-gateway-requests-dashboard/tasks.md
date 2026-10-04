@@ -141,3 +141,9 @@ T005/T006 в одном файле, остальные — в разных, по
 
 - T012 закрыта без ручного эксперимента с временной операцией: автоматическое появление операций гарантируют `TestEveryContractOperationIsCounted` и `TestRequestsDashboardNamesNoOperation`.
 - T017 закрыта по сценариям 1, 2, 4–9 quickstart (проверены через Prometheus и API Grafana); точность RPS при заданной нагрузке (сценарий 3, SC-002) отдельным замером не подтверждалась.
+
+## Phase 9: Remove the total line from «Запросы» and «Ошибки» (clarification 2026-10-04)
+
+- [X] T026 В `spec.md` (FR-013, FR-014), `research.md` (R-07), `data-model.md`, `plan.md`, `contracts/metrics-and-dashboard.md` и `quickstart.md` убрать общую линию «всего» с графиков «Запросы» и «Ошибки» per FR-013, FR-014
+- [X] T027 В `deploy/monitoring/grafana/dashboards/gateway-requests.json` удалить цель A (`sum(increase(...))`, legend «всего») и override линии «всего» из панелей «Запросы» и «Ошибки»; оставить цель по операциям per FR-013, FR-014
+- [X] T028 В `backend/cabby-gateway/internal/server/dashboard_test.go` заменить проверку «общая + по операциям» на проверку: ровно одна цель `sum by (operation)`, общей линии нет per FR-013, FR-014
