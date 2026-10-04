@@ -98,29 +98,26 @@ func TestRequestsDashboardNamesNoOperation(t *testing.T) {
 }
 
 // TestRequestsDashboardIntervalGraphsAreNotCumulative is FR-013 and FR-014: the curves count the
-// requests of each minute, with a total and a line per operation.
+// requests of each minute, with one line per operation and no line for the total.
 func TestRequestsDashboardIntervalGraphsAreNotCumulative(t *testing.T) {
 	_, panels := loadRequestsDashboard(t)
 	for _, panel := range panels {
 		if panel.Title != "Запросы" && panel.Title != "Ошибки" {
 			continue
 		}
-		var total, perOperation bool
-		for _, target := range panel.Targets {
-			if !strings.Contains(target.Expr, "increase(") || !strings.Contains(target.Expr, "[1m]") {
-				t.Errorf("panel %q: %s is not a count per minute", panel.Title, target.Expr)
-			}
-			if strings.Contains(target.Expr, "by (operation)") {
-				perOperation = true
-			} else {
-				total = true
-			}
-			if panel.Title == "Ошибки" && !strings.Contains(target.Expr, `outcome!="success"`) {
-				t.Errorf("panel %q counts successes too: %s", panel.Title, target.Expr)
-			}
+		if len(panel.Targets) != 1 {
+			t.Errorf("panel %q has %d queries, want one line per operation and nothing else", panel.Title, len(panel.Targets))
+			continue
 		}
-		if !total || !perOperation {
-			t.Errorf("panel %q needs a total line and a line per operation", panel.Title)
+		expr := panel.Targets[0].Expr
+		if !strings.Contains(expr, "increase(") || !strings.Contains(expr, "[1m]") {
+			t.Errorf("panel %q: %s is not a count per minute", panel.Title, expr)
+		}
+		if !strings.Contains(expr, "sum by (operation)") {
+			t.Errorf("panel %q: %s is not a line per operation", panel.Title, expr)
+		}
+		if panel.Title == "Ошибки" && !strings.Contains(expr, `outcome!="success"`) {
+			t.Errorf("panel %q counts successes too: %s", panel.Title, expr)
 		}
 	}
 }
