@@ -151,15 +151,161 @@
       }
     },
     {
-      "id": 2,
+      "id": 4,
       "type": "timeseries",
-      "title": "RPS по операциям",
-      "description": "Запросы в секунду за 1 минуту по операциям gateway. Отсутствие точек — нет данных сбора, а не ноль.",
+      "title": "Запросы",
+      "description": "Число запросов за каждую минуту (не накопленная сумма): общая линия «всего» и линия на каждую операцию. Значения приблизительные: окно экстраполируется, точное число за период — в таблице.",
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 0,
         "y": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "всего"
+            },
+            "properties": [
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "всего",
+          "interval": "1m",
+          "expr": "sum(increase(cabby_gateway_requests_total[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "{{operation}}",
+          "interval": "1m",
+          "expr": "sum by (operation) (increase(cabby_gateway_requests_total[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Ошибки",
+      "description": "Число ошибочных ответов (любой исход, кроме success) за каждую минуту: общая линия «всего» и линия на каждую операцию.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "всего"
+            },
+            "properties": [
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "всего",
+          "interval": "1m",
+          "expr": "sum(increase(cabby_gateway_requests_total{outcome!=\"success\"}[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "{{operation}}",
+          "interval": "1m",
+          "expr": "sum by (operation) (increase(cabby_gateway_requests_total{outcome!=\"success\"}[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "RPS Запросы",
+      "description": "Запросы в секунду за 1 минуту по операциям gateway. Отсутствие точек — нет данных сбора, а не ноль.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 19
       },
       "datasource": {
         "type": "prometheus",
@@ -199,13 +345,13 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Ошибки по исходам",
+      "title": "RPS ошибки",
       "description": "Ошибочные ответы в секунду по операции и исходу: rejected (400/409), unauthorized (401), unavailable (503), failure (прочее).",
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 19
       },
       "datasource": {
         "type": "prometheus",
