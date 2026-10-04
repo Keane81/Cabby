@@ -20,8 +20,8 @@ const (
 )
 
 // Router dispatches public-port requests to the operations of the published contract and rejects
-// everything else with the unified error envelope. Only the cabber operations and the
-// health-check are counted in its metrics.
+// everything else with the unified error envelope. Every operation of the contract is counted
+// in cabby_gateway_requests_total; a request no operation took (404, 405) is counted nowhere.
 type Router struct {
 	mux        *http.ServeMux
 	ready      func() bool
@@ -48,17 +48,50 @@ func NewRouter(
 
 	// One line per operation of the contract: the mux owns the method check and the Allow header,
 	// so a new operation is a new line here and nothing else.
-	rt.mux.HandleFunc(http.MethodGet+" "+pathHealth, func(w http.ResponseWriter, _ *http.Request) {
+	rt.route(http.MethodGet, pathHealth, operationHealthCheck, func(w http.ResponseWriter, _ *http.Request) {
 		handleHealth(w, rt.ready, rt.logger, rt.observer)
 	})
-	rt.mux.HandleFunc(http.MethodGet+" "+pathContract, func(w http.ResponseWriter, _ *http.Request) {
+	rt.route(http.MethodGet, pathContract, operationGetContract, func(w http.ResponseWriter, _ *http.Request) {
 		serveContract(w)
 	})
-	rt.mux.HandleFunc(http.MethodPost+" "+pathCabbers, rt.counted(operationRegister, rt.registerCabber))
-	rt.mux.HandleFunc(http.MethodPost+" "+pathCabberSession, rt.counted(operationCreateSession, rt.createCabberSession))
-	rt.mux.HandleFunc(http.MethodDelete+" "+pathCabberSession, rt.counted(operationDeleteSession, rt.deleteCabberSession))
-	rt.mux.HandleFunc(http.MethodPost+" "+pathCabberLocation, rt.counted(operationRecordLocation, rt.recordCabberLocation))
+	rt.route(http.MethodPost, pathCabbers, operationRegister, rt.counted(operationRegister, rt.registerCabber))
+	rt.route(http.MethodPost, pathCabberSession, operationCreateSession, rt.counted(operationCreateSession, rt.createCabberSession))
+	rt.route(http.MethodDelete, pathCabberSession, operationDeleteSession, rt.counted(operationDeleteSession, rt.deleteCabberSession))
+	rt.route(http.MethodPost, pathCabberLocation, operationRecordLocation, rt.counted(operationRecordLocation, rt.recordCabberLocation))
 	return rt
+}
+
+// route registers one operation of the contract and counts the answer it gives. The operation is a
+// name from requestOperations, never a value of the request, so the counter keeps a fixed set of
+// series.
+func (rt *Router) route(method, path, operation string, handler http.HandlerFunc) {
+	rt.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
+		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		handler(recorder, r)
+		if rt.observer != nil {
+			rt.observer.observeRequest(operation, recorder.status)
+		}
+	})
+}
+
+// statusRecorder remembers the status written to the client; the first one stands, as it does for
+// the connection.
+type statusRecorder struct {
+	http.ResponseWriter
+	status      int
+	wroteHeader bool
+}
+
+func (s *statusRecorder) WriteHeader(status int) {
+	if !s.wroteHeader {
+		s.status, s.wroteHeader = status, true
+	}
+	s.ResponseWriter.WriteHeader(status)
+}
+
+func (s *statusRecorder) Write(body []byte) (int, error) {
+	s.wroteHeader = true
+	return s.ResponseWriter.Write(body)
 }
 
 func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {

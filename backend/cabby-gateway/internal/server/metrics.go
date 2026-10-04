@@ -15,6 +15,8 @@ const (
 	operationCreateSession  = "create_session"
 	operationDeleteSession  = "delete_session"
 	operationRecordLocation = "record_location"
+	operationHealthCheck    = "health_check"
+	operationGetContract    = "get_contract"
 
 	// operationVerifySession names the call to auth that confirms an access inside another
 	// operation. It has no request counter of its own — the operation it serves is counted — only a
@@ -23,6 +25,14 @@ const (
 )
 
 var cabberOperations = []string{operationRegister, operationCreateSession, operationDeleteSession, operationRecordLocation}
+
+// requestOperations are the operations of the published contract, one per operationId. The request
+// counter of the dashboard is lit for each of them, so an operation is on it before its first
+// request; a new route goes through Router.route with a name added here.
+var requestOperations = []string{
+	operationHealthCheck, operationGetContract,
+	operationRegister, operationCreateSession, operationDeleteSession, operationRecordLocation,
+}
 
 var dependencyOperations = append(append([]string{}, cabberOperations...), operationVerifySession)
 
@@ -48,6 +58,7 @@ type Metrics struct {
 	checks           *prometheus.CounterVec
 	cabberRequests   *prometheus.CounterVec
 	cabberDependency *prometheus.HistogramVec
+	requests         *prometheus.CounterVec
 }
 
 // NewMetrics registers the series of the gateway. Every combination of labels is lit at zero up
@@ -80,12 +91,25 @@ func NewMetrics() *Metrics {
 		cabberDependency.WithLabelValues(operation)
 	}
 
-	registry.MustRegister(checks, cabberRequests, cabberDependency)
+	// The single series the requests dashboard reads. health_checks_total and cabber_requests_total
+	// stay for the dashboards and alerts built on them.
+	requests := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "cabby_gateway_requests_total",
+		Help: "Requests to an operation of the published contract, by outcome.",
+	}, []string{"operation", "outcome"})
+	for _, operation := range requestOperations {
+		for _, outcome := range cabberOutcomes {
+			requests.WithLabelValues(operation, outcome)
+		}
+	}
+
+	registry.MustRegister(checks, cabberRequests, cabberDependency, requests)
 	return &Metrics{
 		registry:         registry,
 		checks:           checks,
 		cabberRequests:   cabberRequests,
 		cabberDependency: cabberDependency,
+		requests:         requests,
 	}
 }
 
@@ -95,6 +119,12 @@ func (m *Metrics) observe(success bool) {
 		return
 	}
 	m.checks.WithLabelValues("failure").Inc()
+}
+
+// observeRequest counts the answer an operation of the contract gave. The status is the one the
+// client read, so the counter and the response cannot drift apart.
+func (m *Metrics) observeRequest(operation string, status int) {
+	m.requests.WithLabelValues(operation, outcomeOfStatus(status)).Inc()
 }
 
 // observeCabber counts the answer a cabber operation gave. The status is the one the client read,

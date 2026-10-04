@@ -1,0 +1,340 @@
+{
+  "uid": "cabby-gateway-requests",
+  "title": "cabby-gateway requests",
+  "tags": [
+    "cabby-gateway"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Запросы по операциям",
+      "description": "Для каждой операции gateway: число запросов за выбранный период (Всего = Success + Ошибки, устойчиво к перезапуску gateway) и RPS за последнюю минуту. Операции берутся из метрики, новая операция появляется здесь сама.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (increase(cabby_gateway_requests_total[$__range]))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (operation) (increase(cabby_gateway_requests_total{outcome=\"success\"}[$__range]))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (operation) (increase(cabby_gateway_requests_total{outcome!=\"success\"}[$__range]))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (operation) (rate(cabby_gateway_requests_total[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "operation": "Операция",
+              "Value #A": "Всего",
+              "Value #B": "Success",
+              "Value #C": "Ошибки",
+              "Value #D": "RPS"
+            },
+            "indexByName": {
+              "operation": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Операция"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "decimals": 0,
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RPS"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "reqps"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ошибки"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Запросы",
+      "description": "Число запросов за каждую минуту (не накопленная сумма): линия на каждую операцию. Значения приблизительные: окно экстраполируется, точное число за период — в таблице.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{operation}}",
+          "interval": "1m",
+          "expr": "sum by (operation) (increase(cabby_gateway_requests_total[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Ошибки",
+      "description": "Число ошибочных ответов (любой исход, кроме success) за каждую минуту: линия на каждую операцию.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{operation}}",
+          "interval": "1m",
+          "expr": "sum by (operation) (increase(cabby_gateway_requests_total{outcome!=\"success\"}[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "RPS Запросы",
+      "description": "Запросы в секунду за 1 минуту по операциям gateway. Отсутствие точек — нет данных сбора, а не ноль.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 19
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (rate(cabby_gateway_requests_total[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))",
+          "legendFormat": "{{operation}}",
+          "interval": "1m"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "RPS ошибки",
+      "description": "Ошибочные ответы в секунду по операции и исходу: rejected (400/409), unauthorized (401), unavailable (503), failure (прочее).",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 19
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation, outcome) (rate(cabby_gateway_requests_total{outcome!=\"success\"}[1m]) and on(job,instance) (min_over_time(up{job=\"cabby-gateway\"}[1m]) == 1) and on(job,instance) (count_over_time(up{job=\"cabby-gateway\"}[1m]) >= 4))",
+          "legendFormat": "{{operation}} / {{outcome}}",
+          "interval": "1m"
+        }
+      ]
+    }
+  ]
+}
