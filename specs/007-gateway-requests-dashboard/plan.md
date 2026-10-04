@@ -1,6 +1,6 @@
 # Implementation Plan: Дашборд запросов к cabby-gateway
 
-**Branch**: `feature/grafana_gateway` | **Date**: 2026-10-03 | **Spec**: [spec.md](spec.md)
+**Branch**: `feature/grafana_gateway` | **Date**: 2026-10-03 (обновлён 2026-10-04 после /speckit-clarify) | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/007-gateway-requests-dashboard/spec.md`
 
@@ -9,7 +9,7 @@
 Оператору нужен отдельный Grafana-дашборд с четырьмя показателями на каждую публичную операцию gateway: всего, success, ошибки, RPS. Сейчас счётчики разрознены: health-check считается в `cabby_gateway_health_checks_total`, cabber-операции — в `cabby_gateway_cabber_requests_total`, а `GET /openapi.yaml` не считается вовсе. Подход:
 
 1. В gateway вводится **единый счётчик** `cabby_gateway_requests_total{operation,outcome}`, который увеличивает одна общая обёртка маршрута в роутере по фактическому HTTP-статусу ответа. Все шесть операций контракта регистрируются через один помощник, поэтому новая операция автоматически получает учёт; её серии зажигаются нулями при старте.
-2. Дашборд `gateway-requests.json` пишется один раз и использует только агрегаты `sum by (operation)` без перечисления операций, поэтому новые операции появляются сами.
+2. Дашборд `gateway-requests.json` пишется один раз и использует только агрегаты `sum by (operation)` без перечисления операций, поэтому новые операции появляются сами. Состав (FR-002, FR-005, FR-013–FR-016): таблица «Запросы по операциям» на всю ширину; ряд 1 — «Запросы» и «Ошибки» (число за минуту); ряд 2 — «RPS Запросы» и «RPS ошибки». Графики числа запросов и ошибок показывают число за каждую минуту (не накопленную сумму), общую линию и линии по операциям.
 3. Тест-страж связывает контракт, регистрацию маршрутов и серии метрики: операция из контракта без учёта ломает `make check`. Правило добавляется в `AGENTS.md`.
 
 Существующие метрики и дашборды (`cabby-gateway health-check`, `cabby-location records`) не меняются, поэтому совместимость сохраняется; новый счётчик дублирует их по смыслу, их сворачивание — отдельная задача.
@@ -73,7 +73,7 @@ backend/cabby-gateway/internal/server/
 ├── metrics_test.go      # счёт по исходам, 404/405 не приписываются операции
 └── router_test.go       # страж: операции контракта = операции с учётом
 deploy/monitoring/grafana/dashboards/
-└── gateway-requests.json  # новый дашборд (uid cabby-gateway-requests)
+└── gateway-requests.json  # дашборд (uid cabby-gateway-requests): таблица + 4 графика
 AGENTS.md                # правило: новый эндпоинт регистрируется через помощник учёта
 ```
 
